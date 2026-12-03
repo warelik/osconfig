@@ -133,7 +133,15 @@ IFS='|' read -r name evr arch <<< "$identity"
 rpm -qpl "$rpm_file" > "$work/package-files.txt"
 grep -qx '/usr/bin/google_osconfig_agent' "$work/package-files.txt"
 grep -qx '/usr/lib/systemd/system/google-osconfig-agent.service' "$work/package-files.txt"
-if grep -Eq '(^|/)(etc|var/lib)/|tools\\.state|os-config.inventory' "$work/package-files.txt"; then
+# Self-verify the forbidden-path ERE before checking the built package list.
+forbidden_paths_ere='(^|/)(etc|var/lib)/|(^|/)tools\.state($|/)|(^|/)os-config\.inventory($|/)'
+printf '/usr/share/tools.state\n' | grep -Eq "$forbidden_paths_ere"
+printf '/usr/share/os-config.inventory\n' | grep -Eq "$forbidden_paths_ere"
+if printf '%s\n' /usr/share/toolsXstate /usr/share/os-configXinventory | grep -Eq "$forbidden_paths_ere"; then
+    echo 'Forbidden-path check rejects ordinary package paths' >&2
+    exit 1
+fi
+if grep -Eq "$forbidden_paths_ere" "$work/package-files.txt"; then
     echo 'Built package contains server config or runtime inventory data' >&2
     exit 1
 fi
